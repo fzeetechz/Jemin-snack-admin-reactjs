@@ -161,10 +161,9 @@ export const SignInPage = () => {
             labelCol={{ span: 24 }}
             wrapperCol={{ span: 24 }}
             initialValues={{
-              email: 'admin@jemini.com',
-              password: '12345678',
-              // email: 'zonavahace@mailinator.com',
-              // password: 'H12345678',
+              email: '',
+              password: '',
+
 
               remember: true,
             }}
