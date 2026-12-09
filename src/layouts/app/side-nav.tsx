@@ -22,6 +22,7 @@ import {
   ChevronRight,
   Trash2,
   ChartNoAxesCombined,
+  Mail,
 } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { useSelector } from 'react-redux';
@@ -204,6 +205,11 @@ const CRM_MENU_ITEMS: MenuProps['items'] = [
         <Link to={PATH_CRM.settings.roles}>Roles & Permissions</Link>,
         PATH_CRM.settings.roles,
         <ShieldCheck size={19} strokeWidth={1.8} />
+      ),
+      getItem(
+        <Link to={PATH_CRM.settings.email}>Sender Email</Link>,
+        PATH_CRM.settings.email,
+        <Mail size={19} strokeWidth={1.8} />
       ),
     ]
   ),

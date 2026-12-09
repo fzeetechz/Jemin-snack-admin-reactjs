@@ -61,6 +61,7 @@ import ContractPage from '../pages/Contract/index.tsx';
 import CustomerPage from '../pages/customer';
 import StaffPage from '../pages/settings/Staff/index.tsx';
 import RolesPage from '../pages/settings/roles';
+import EmailSettingsPage from '../pages/settings/email';
 import Tasks from '../pages/activities/Tasks.tsx';
 import SingleTask from '../pages/activities/SingleTask.tsx';
 import PrivacyPolicy from '../pages/privacypolicy/PrivacyPolicy.tsx';
@@ -215,6 +216,10 @@ const router = createBrowserRouter([
       {
         path: 'settings/roles',
         element: <RolesPage />,
+      },
+      {
+        path: 'settings/email',
+        element: <EmailSettingsPage />,
       },
       {
         path: 'activities/tasks',

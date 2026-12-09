@@ -20,6 +20,7 @@ import {
   ListTodo,
   ContactRound,
   Trash2,
+  Mail,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { PATH_CRM } from '../../config/permissions';
@@ -140,6 +141,12 @@ const pages: Record<string, PageMeta> = {
     section: 'Administration',
     description: 'Keep the right access with the right people.',
     icon: ShieldCheck,
+  },
+  [PATH_CRM.settings.email]: {
+    title: 'Sender email',
+    section: 'Administration',
+    description: 'Configure your Gmail sender address, display name and test outgoing mail.',
+    icon: Mail,
   },
   [PATH_CRM.config]: {
     title: 'Configurations',
