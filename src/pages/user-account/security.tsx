@@ -16,6 +16,9 @@ import { Card, Flex, Loader } from '../../components';
 import { Session } from '../../types';
 import { LaptopOutlined, MobileOutlined, TabletOutlined } from '@ant-design/icons';
 import { useFetchData } from '../../hooks';
+import { useNavigate } from 'react-router-dom';
+import { PATH_CRM } from '../../config/permissions';
+import { useAuth } from '../../contexts/AuthContext';
 
 const { Text } = Typography;
 
@@ -35,6 +38,11 @@ type FieldType = {
 
 export const UserProfileSecurityPage = () => {
   const stylesContext = useStylesContext();
+  const navigate = useNavigate();
+  const { user, isAdmin } = useAuth();
+  const twoFactorEnabled = Boolean(
+    (user as any)?.twoFactor?.emailEnabled || (user as any)?.twoFactor?.totpEnabled
+  );
 
   // Fetch session activity data with proper typing
   const {
@@ -63,14 +71,24 @@ export const UserProfileSecurityPage = () => {
           </Col>
           <Col xs={24} sm={12}>
             <Card
-              title="Additional security"
-              extra={<Button type="default">Learn more</Button>}
-              actions={[<Button>Turn off</Button>]}
+              title="Two-factor authentication"
+              actions={[
+                <Button
+                  type="primary"
+                  disabled={!isAdmin}
+                  onClick={() => navigate(PATH_CRM.settings.twoFactor)}
+                >
+                  {isAdmin ? 'Manage 2FA Settings' : 'Admin Only'}
+                </Button>,
+              ]}
               style={{ height: '100%' }}
             >
               <Flex flexDirection="column">
-                <Text>Two-step verification</Text>
-                <Badge status="success" text="ON" />
+                <Text>Two-step verification (TOTP / Email OTP)</Text>
+                <Badge
+                  status={twoFactorEnabled ? 'success' : 'default'}
+                  text={twoFactorEnabled ? 'ON' : 'OFF'}
+                />
               </Flex>
             </Card>
           </Col>

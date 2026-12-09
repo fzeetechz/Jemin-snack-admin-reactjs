@@ -19,11 +19,26 @@ import {
   UserProfileDto,
 } from '../types/api/auth.types.ts';
 
+export type TwoFactorChallenge = {
+  twoFactorToken: string;
+  availableMethods: Array<'totp' | 'email'>;
+  defaultMethod: 'totp' | 'email';
+  emailOtpSent: boolean;
+  maskedEmail: string;
+};
+
 interface AuthContextType {
   user: UserProfileDto | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (credentials: LoginDto) => Promise<void>;
+  pendingTwoFactor: TwoFactorChallenge | null;
+  clearTwoFactorChallenge: () => void;
+  login: (credentials: LoginDto) => Promise<any>;
+  verifyTwoFactorLogin: (payload: {
+    twoFactorToken: string;
+    method: 'totp' | 'email';
+    code: string;
+  }) => Promise<any>;
   register: (userData: RegisterDto) => Promise<void>;
   logout: () => Promise<void>;
   updateUser: (user: UserProfileDto) => void;
@@ -45,7 +60,13 @@ interface AuthProviderProps {
 export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [user, setUser] = useState<UserProfileDto | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [pendingTwoFactor, setPendingTwoFactor] =
+    useState<TwoFactorChallenge | null>(null);
   const isAdmin = isAdminUser(user);
+
+  const clearTwoFactorChallenge = useCallback(() => {
+    setPendingTwoFactor(null);
+  }, []);
 
   // Initialize auth state from storage on mount
   useEffect(() => {
@@ -74,35 +95,54 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     initializeAuth();
   }, []);
 
+  const finalizeAuthenticatedUser = useCallback((user: any) => {
+    if (!user?.roleId) {
+      throw new Error('Please contact with Admin.');
+    }
+    if (user.isDeleted) {
+      throw new Error('Invalid credentials. Please try again.');
+    }
+    setUser(user);
+  }, []);
+
   /**
-   * Login user
+   * Login user (returns challenge payload if 2FA is enabled without toggling global isLoading)
    */
-  const login = useCallback(async (credentials: LoginDto): Promise<void> => {
-    setIsLoading(true);
+  const login = useCallback(async (credentials: LoginDto): Promise<any> => {
     try {
       const response = (await authService.login(credentials)) as any;
-      const user = response?.user;
-      console.log(user);
-      if (!user?.roleId) {
-        throw new Error('Please contact with Admin.');
+      if (response?.requires2FA) {
+        setPendingTwoFactor(response);
+        return response;
       }
-      if (user.isDeleted) {
-        throw new Error('Invalid credentials. Please try again.');
-      }
-      // return
       if (!response?.user) {
         throw new Error('Invalid credentials. Please try again.');
       }
-      setUser(response.user);
+      setPendingTwoFactor(null);
+      finalizeAuthenticatedUser(response.user);
+      return response;
     } catch (error) {
+      setPendingTwoFactor(null);
       tokenStorage.clearAuth();
       setUser(null);
       console.error('Login failed:', error);
       throw error;
-    } finally {
-      setIsLoading(false);
     }
-  }, []);
+  }, [finalizeAuthenticatedUser]);
+
+  const verifyTwoFactorLogin = useCallback(
+    async (payload: {
+      twoFactorToken: string;
+      method: 'totp' | 'email';
+      code: string;
+    }): Promise<any> => {
+      const response = await authService.verifyTwoFactorLogin(payload);
+      setPendingTwoFactor(null);
+      finalizeAuthenticatedUser(response.user);
+      return response;
+    },
+    [finalizeAuthenticatedUser]
+  );
 
   /**
    * Register new user
@@ -184,7 +224,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     user,
     isAuthenticated: !!user,
     isLoading,
+    pendingTwoFactor,
+    clearTwoFactorChallenge,
     login,
+    verifyTwoFactorLogin,
     register,
     logout,
     updateUser,

@@ -40,6 +40,7 @@ export const PATH_CRM = {
     users: '/crm/settings/staff',
     roles: '/crm/settings/roles',
     email: '/crm/settings/email',
+    twoFactor: '/crm/settings/two-factor',
     sources: '/crm/settings/sources',
     integrations: '/crm/settings/integrations',
   },
@@ -67,6 +68,7 @@ export const ROUTE_MODULE_MAP: Record<string, string> = {
   [PATH_CRM.settings.users]: 'users',
   [PATH_CRM.settings.roles]: 'roles',
   [PATH_CRM.settings.email]: 'settings',
+  [PATH_CRM.settings.twoFactor]: 'settings',
   [PATH_CRM.config]: 'settings',
 };
 

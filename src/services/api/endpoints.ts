@@ -18,6 +18,14 @@ export const API_ENDPOINTS = {
   // ==================== AUTHENTICATION ====================
   AUTH: {
     LOGIN: '/auth/login',
+    TWO_FACTOR_SEND_LOGIN_OTP: '/auth/2fa/send-login-otp',
+    TWO_FACTOR_VERIFY_LOGIN: '/auth/2fa/verify-login',
+    TWO_FACTOR_STATUS: '/auth/2fa/status',
+    TWO_FACTOR_EMAIL_SEND_OTP: '/auth/2fa/email/send-otp',
+    TWO_FACTOR_EMAIL_TOGGLE: '/auth/2fa/email/toggle',
+    TWO_FACTOR_TOTP_SETUP: '/auth/2fa/totp/setup',
+    TWO_FACTOR_TOTP_VERIFY_ENABLE: '/auth/2fa/totp/verify-enable',
+    TWO_FACTOR_TOTP_DISABLE: '/auth/2fa/totp/disable',
     REGISTER: '/auth/register',
     LOGOUT: '/auth/logout',
     REFRESH_TOKEN: '/auth/refresh-token',

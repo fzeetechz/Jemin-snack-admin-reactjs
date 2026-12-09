@@ -98,45 +98,124 @@ const getAccountBlockReason = (user: any): string | null => {
   return null;
 };
 
+const persistAuthenticatedSession = (res: any): LoginResponse => {
+  const token = res?.data?.token ?? res?.token;
+  const user = res?.data?.user ?? res?.user;
+  const blockedReason = getAccountBlockReason(user);
+
+  if (blockedReason) {
+    tokenStorage.clearAuth();
+    throw new Error(blockedReason);
+  }
+
+  if (!token || !user) {
+    tokenStorage.clearAuth();
+    throw new Error('Invalid login response from server');
+  }
+
+  const response: LoginResponse = {
+    token,
+    refreshToken: token,
+    tokenType: 'Bearer',
+    expiresIn: 3600,
+    user,
+  };
+  tokenStorage.setTokens(response.token, response.refreshToken);
+  tokenStorage.setUser(response.user);
+  tokenStorage.setRolesAndPermissions(user.roleId);
+  return response;
+};
+
 export const authService = {
   /**
-   * Login with email and password - DUMMY IMPLEMENTATION
-   * Accepts any credentials and returns dummy user
+   * Login with email and password (returns either session or 2FA challenge)
    */
-  login: async (credentials: LoginDto): Promise<LoginResponse | undefined> => {
+  login: async (credentials: LoginDto): Promise<any> => {
     const res = (await apiRequest.post(
       API_ENDPOINTS.AUTH.LOGIN,
       credentials
     )) as any;
 
     if (res?.success) {
-      const token = res?.data?.token ?? res?.token;
-      const user = res?.data?.user ?? res?.user;
-      const blockedReason = getAccountBlockReason(user);
-
-      if (blockedReason) {
-        tokenStorage.clearAuth();
-        throw new Error(blockedReason);
+      if (res?.data?.requires2FA) {
+        return {
+          requires2FA: true,
+          twoFactorToken: res.data.twoFactorToken,
+          availableMethods: res.data.availableMethods || [],
+          defaultMethod: res.data.defaultMethod || 'totp',
+          emailOtpSent: Boolean(res.data.emailOtpSent),
+          maskedEmail: res.data.maskedEmail || credentials.email,
+        };
       }
-
-      if (!token || !user) {
-        tokenStorage.clearAuth();
-        throw new Error('Invalid login response from server');
-      }
-
-      const response: LoginResponse = {
-        token: token,
-        refreshToken: token,
-        tokenType: 'Bearer',
-        expiresIn: 3600,
-        user: user,
-      };
-      tokenStorage.setTokens(response.token, response.refreshToken);
-      tokenStorage.setUser(response.user);
-      tokenStorage.setRolesAndPermissions(user.roleId);
-      return response;
+      return persistAuthenticatedSession(res);
     }
     return;
+  },
+
+  sendTwoFactorLoginOtp: async (twoFactorToken: string) => {
+    return (await apiRequest.post(API_ENDPOINTS.AUTH.TWO_FACTOR_SEND_LOGIN_OTP, {
+      twoFactorToken,
+    })) as any;
+  },
+
+  verifyTwoFactorLogin: async (payload: {
+    twoFactorToken: string;
+    method: 'totp' | 'email';
+    code: string;
+  }): Promise<LoginResponse> => {
+    const res = (await apiRequest.post(
+      API_ENDPOINTS.AUTH.TWO_FACTOR_VERIFY_LOGIN,
+      payload
+    )) as any;
+
+    if (!res?.success) {
+      throw new Error(res?.message || 'Invalid verification code');
+    }
+    return persistAuthenticatedSession(res);
+  },
+
+  getTwoFactorStatus: async () => {
+    return (await apiRequest.get(API_ENDPOINTS.AUTH.TWO_FACTOR_STATUS)) as any;
+  },
+
+  sendAdminTwoFactorOtp: async (
+    action: 'enable_email' | 'disable_email' | 'disable_totp'
+  ) => {
+    return (await apiRequest.post(API_ENDPOINTS.AUTH.TWO_FACTOR_EMAIL_SEND_OTP, {
+      action,
+    })) as any;
+  },
+
+  toggleEmailTwoFactor: async (payload: {
+    enable: boolean;
+    method: 'email' | 'totp';
+    code: string;
+  }) => {
+    return (await apiRequest.post(
+      API_ENDPOINTS.AUTH.TWO_FACTOR_EMAIL_TOGGLE,
+      payload
+    )) as any;
+  },
+
+  setupTotpTwoFactor: async () => {
+    return (await apiRequest.post(API_ENDPOINTS.AUTH.TWO_FACTOR_TOTP_SETUP)) as any;
+  },
+
+  verifyEnableTotpTwoFactor: async (code: string) => {
+    return (await apiRequest.post(
+      API_ENDPOINTS.AUTH.TWO_FACTOR_TOTP_VERIFY_ENABLE,
+      { code }
+    )) as any;
+  },
+
+  disableTotpTwoFactor: async (payload: {
+    method: 'totp' | 'email';
+    code: string;
+  }) => {
+    return (await apiRequest.post(
+      API_ENDPOINTS.AUTH.TWO_FACTOR_TOTP_DISABLE,
+      payload
+    )) as any;
   },
   getProfile: async () => {
     const res = (await apiRequest.get(API_ENDPOINTS.PROFILE.GET)) as any;

@@ -148,6 +148,12 @@ const pages: Record<string, PageMeta> = {
     description: 'Configure your Gmail sender address, display name and test outgoing mail.',
     icon: Mail,
   },
+  [PATH_CRM.settings.twoFactor]: {
+    title: 'Two-factor authentication',
+    section: 'Administration',
+    description: 'Protect Admin login with Authenticator App (TOTP) and Email OTP verification.',
+    icon: ShieldCheck,
+  },
   [PATH_CRM.config]: {
     title: 'Configurations',
     section: 'Administration',

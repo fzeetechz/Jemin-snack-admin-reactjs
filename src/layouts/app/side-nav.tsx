@@ -211,6 +211,11 @@ const CRM_MENU_ITEMS: MenuProps['items'] = [
         PATH_CRM.settings.email,
         <Mail size={19} strokeWidth={1.8} />
       ),
+      getItem(
+        <Link to={PATH_CRM.settings.twoFactor}>Two-Factor Auth</Link>,
+        PATH_CRM.settings.twoFactor,
+        <ShieldCheck size={19} strokeWidth={1.8} />
+      ),
     ]
   ),
 
