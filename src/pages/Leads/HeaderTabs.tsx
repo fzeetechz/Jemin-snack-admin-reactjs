@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { UserOutlined, BarChartOutlined } from '@ant-design/icons';
+import { UserOutlined, BarChartOutlined, CheckCircleOutlined } from '@ant-design/icons';
 
 import { AnimatePresence, motion } from 'framer-motion';
 import { Lead } from '../../types/leads';
@@ -104,7 +104,7 @@ const HeaderTabs: React.FC<HeaderTabsProps> = ({ activeTab, lead }) => {
     () => [
       { key: 'profile', label: 'Profile', icon: <UserOutlined /> },
       // { key: "proposals", label: "Proposals", icon: <FileTextOutlined /> },
-      // { key: 'tasks', label: 'Tasks', icon: <CheckCircleOutlined /> },
+      { key: 'tasks', label: 'Tasks', icon: <CheckCircleOutlined /> },
       // { key: "attachments", label: "Attachments", icon: <PaperClipOutlined /> },
       // { key: "reminders", label: "Reminders", icon: <BellOutlined /> },
       // { key: "notes", label: "Notes", icon: <FileDoneOutlined /> },

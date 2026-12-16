@@ -89,6 +89,8 @@ const GoogleRouteMap = ({
 
   // Route display mode: 'road' (Google Directions snapped) | 'trail' (GPS Breadcrumbs) | 'both'
   const [routeMode, setRouteMode] = useState<'road' | 'trail' | 'both'>('both');
+  const multipleDays = points.length > 1 && points[0].time.toDateString() !== points[points.length - 1].time.toDateString();
+  const displayMode = multipleDays ? 'trail' : routeMode;
 
   // Route Playback state
   const [isPlaying, setIsPlaying] = useState(false);
@@ -269,7 +271,7 @@ const GoogleRouteMap = ({
     );
 
     // 3. ROAD SNAPPING VIA GOOGLE DIRECTIONS SERVICE (if routeMode is 'road' or 'both')
-    if ((routeMode === 'road' || routeMode === 'both') && points.length >= 2) {
+    if ((displayMode === 'road' || displayMode === 'both') && points.length >= 2) {
       const directionsService = new google.maps.DirectionsService();
       const origin = points[0];
       const destination = points[points.length - 1];
@@ -339,14 +341,14 @@ const GoogleRouteMap = ({
     }
 
     // 4. GPS BREADCRUMBS & SPEED SEGMENTS (if routeMode is 'trail' or 'both')
-    if (routeMode === 'trail' || routeMode === 'both') {
+    if (displayMode === 'trail' || displayMode === 'both') {
       segments.forEach((segment) => {
         // Skip artificial connections across large gaps (> 15 mins or > 3 km)
         if (segment.timeTaken > 900 && segment.distance > 3000) {
           return;
         }
 
-        const isTrailOnly = routeMode === 'trail';
+        const isTrailOnly = displayMode === 'trail';
         const line = new google.maps.Polyline({
           map,
           path: segment.positions.map(([lat, lng]) => ({ lat, lng })),
@@ -776,7 +778,8 @@ const GoogleRouteMap = ({
         {/* Route Snapping Mode Selector */}
         <Segmented
           size="small"
-          value={routeMode}
+          value={displayMode}
+          disabled={multipleDays}
           onChange={(val) => setRouteMode(val as any)}
           options={[
             { label: '🛣️ Road Route', value: 'road' },

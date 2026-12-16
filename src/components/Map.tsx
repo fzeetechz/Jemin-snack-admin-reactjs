@@ -94,6 +94,7 @@ const Map = ({
     for (let i = 1; i < pointsData.length; i++) {
       const p1 = pointsData[i - 1];
       const p2 = pointsData[i];
+      if (p1.time.toDateString() !== p2.time.toDateString()) continue;
       const distance = haversine(p1.lat, p1.lng, p2.lat, p2.lng);
       const timeDiff = (p2.time.getTime() - p1.time.getTime()) / 1000;
 

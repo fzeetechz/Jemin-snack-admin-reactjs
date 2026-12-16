@@ -36,6 +36,7 @@ import { API_ENDPOINTS } from 'src/services/api/endpoints';
 import staffService from 'src/services/staffService';
 import dayjs, { Dayjs } from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
+import * as XLSX from 'xlsx';
 
 dayjs.extend(relativeTime);
 
@@ -43,6 +44,7 @@ type UserStatus = 'active' | 'inactive';
 
 interface User {
   _id: string;
+  Id?: string;
   firstName: string;
   lastName: string;
   email: string;
@@ -161,7 +163,9 @@ const Location = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const [locationData, setLocationData] = useState<LocationData | null>(null);
   const [deviceStatus, setDeviceStatus] = useState<DeviceTelemetry | null>(null);
-  const [selectedDate, setSelectedDate] = useState<Dayjs>(dayjs());
+  const [dateRange, setDateRange] = useState<[Dayjs, Dayjs]>([dayjs(), dayjs()]);
+  const [selectedDate, endDate] = dateRange;
+  const locationRequestId = useRef(0);
   const [loading, setLoading] = useState(false);
   const [focusedPosition, setFocusedPosition] = useState<FocusedPosition | null>(null);
   const [selectedStayIndex, setSelectedStayIndex] = useState<number | null>(null);
@@ -183,7 +187,7 @@ const Location = () => {
     setStaffLoading(true);
     try {
       const [staffRes, deviceRes] = await Promise.allSettled([
-        getStaff({ page: staffPage, limit: staffLimit, search: staffSearch, ...staffFilters }),
+        getStaff({ page: staffPage, limit: staffLimit, search: staffSearch, ...staffFilters, deviceLinkedFirst: true }),
         apiClient.get(API_ENDPOINTS.DEVICE.LIST),
       ]);
 
@@ -227,19 +231,21 @@ const Location = () => {
   // Fetch location history and device status for selected staff member
   const getUserLocationAndDevice = useCallback(async () => {
     if (!userId) return;
+    const request = ++locationRequestId.current;
     setLoading(true);
+    setLocationData(null);
     const date = selectedDate.format('YYYY-MM-DD');
+    const end = endDate.format('YYYY-MM-DD');
 
     try {
       const [locRes, devRes] = await Promise.allSettled([
         apiClient.get(
-          `${API_ENDPOINTS.LOCATION.GET}?userId=${userId}&date=${date}&responseType=simple`
+          `${API_ENDPOINTS.LOCATION.GET}?userId=${userId}&startDate=${date}&endDate=${end}`
         ),
-        apiClient.get(API_ENDPOINTS.DEVICE.STATUS(userId), {
-          params: { date, start: selectedDate.startOf('day').toISOString(), end: selectedDate.add(1, 'day').startOf('day').toISOString() },
-        }),
+        apiClient.get(API_ENDPOINTS.DEVICE.STATUS(userId)),
       ]);
 
+      if (request !== locationRequestId.current) return;
       if (locRes.status === 'fulfilled' && locRes.value?.data?.success) {
         setLocationData(locRes.value.data.data);
       } else {
@@ -254,11 +260,11 @@ const Location = () => {
       }
     } catch (error) {
       console.error('Error fetching location/device status:', error);
-      setLocationData(null);
+      if (request === locationRequestId.current) setLocationData(null);
     } finally {
-      setLoading(false);
+      if (request === locationRequestId.current) setLoading(false);
     }
-  }, [userId, selectedDate, deviceMap]);
+  }, [userId, selectedDate, endDate, deviceMap]);
 
   useEffect(() => {
     if (userId) {
@@ -439,8 +445,24 @@ const Location = () => {
   const stays = locationData?.stays ?? [];
   const summary = locationData?.summary;
   const recentLogs = (deviceStatus?.recentLogs ?? []).filter((log) =>
-    dayjs(log.timestamp).isSame(selectedDate, 'day')
+    !dayjs(log.timestamp).isBefore(selectedDate.startOf('day')) && !dayjs(log.timestamp).isAfter(endDate.endOf('day'))
   );
+
+  const exportLocation = () => {
+    if (!locationData) return;
+    const data = locationData as LocationData & { days?: Array<LocationData & { date: string }> };
+    const days = data.days ?? [];
+    const workbook = XLSX.utils.book_new();
+    const staffName = activeStaff ? (activeStaff.firstName + ' ' + (activeStaff.lastName || '')).trim() : '';
+    const rows = days.map(day => ({ Date: day.date, 'Staff ID': activeStaff?.Id || '', Staff: staffName, 'Total traveled (km)': Number(((day.summary?.totalDistance || 0) / 1000).toFixed(2)), 'Moving time (seconds)': day.summary?.totalMovingTime || 0, 'Stay time (seconds)': day.summary?.totalStayTime || 0, Stops: day.stays?.length || 0 }));
+    rows.push({ Date: 'TOTAL', 'Staff ID': activeStaff?.Id || '', Staff: staffName, 'Total traveled (km)': Number(((data.summary?.totalDistance || 0) / 1000).toFixed(2)), 'Moving time (seconds)': data.summary?.totalMovingTime || 0, 'Stay time (seconds)': data.summary?.totalStayTime || 0, Stops: data.stays?.length || 0 });
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(rows), 'Daily summary');
+    const points = days.flatMap(day => (day.routes || []).flatMap(route => route.points.map(point => ({ Date: day.date, Timestamp: point.timestamp, Latitude: point.lat, Longitude: point.lng }))));
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(points, { header: ['Date', 'Timestamp', 'Latitude', 'Longitude'] }), 'GPS points');
+    const stops = days.flatMap(day => (day.stays || []).map(stop => ({ Date: day.date, Start: stop.startTime, End: stop.endTime, 'Duration (seconds)': stop.duration, Latitude: stop.lat, Longitude: stop.lng })));
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(stops, { header: ['Date', 'Start', 'End', 'Duration (seconds)', 'Latitude', 'Longitude'] }), 'Stoppages');
+    XLSX.writeFile(workbook, 'location-' + userId + '-' + selectedDate.format('YYYY-MM-DD') + '-to-' + endDate.format('YYYY-MM-DD') + '.xlsx');
+  };
 
   return (
     <div className="module-page" style={{ padding: '4px 0' }}>
@@ -527,26 +549,26 @@ const Location = () => {
               <Space wrap size={8}>
                 <Space.Compact>
                   <Button
-                    type={selectedDate.isSame(dayjs(), 'day') ? 'primary' : 'default'}
-                    onClick={() => setSelectedDate(dayjs())}
+                    type={selectedDate.isSame(dayjs(), 'day') && endDate.isSame(dayjs(), 'day') ? 'primary' : 'default'}
+                    onClick={() => setDateRange([dayjs(), dayjs()])}
                   >
                     Today
                   </Button>
                   <Button
-                    type={selectedDate.isSame(dayjs().subtract(1, 'day'), 'day') ? 'primary' : 'default'}
-                    onClick={() => setSelectedDate(dayjs().subtract(1, 'day'))}
+                    type={selectedDate.isSame(dayjs().subtract(1, 'day'), 'day') && endDate.isSame(selectedDate, 'day') ? 'primary' : 'default'}
+                    onClick={() => setDateRange([dayjs().subtract(1, 'day'), dayjs().subtract(1, 'day')])}
                   >
                     Yesterday
                   </Button>
                 </Space.Compact>
 
-                <DatePicker
-                  value={selectedDate}
-                  onChange={(d) => d && setSelectedDate(d)}
+                <DatePicker.RangePicker
+                  value={dateRange}
+                  onChange={(dates) => { if (dates?.[0] && dates?.[1]) setDateRange([dates[0], dates[1]]); }}
                   allowClear={false}
-                  disabledDate={(d) => d.isAfter(dayjs())}
-                  style={{ width: 140 }}
+                  disabledDate={(d) => d.isAfter(dayjs(), 'day')}
                 />
+                <Button onClick={exportLocation} disabled={loading || !locationData}>Export Excel</Button>
 
                 <Button
                   icon={<RefreshCw size={14} className={loading ? 'animate-spin' : ''} />}
@@ -685,7 +707,7 @@ const Location = () => {
                         🗺️ Route Map & Timeline Playback
                       </span>
                       <span style={{ fontSize: 12, color: '#64748b', fontWeight: 400 }}>
-                        Date: {selectedDate.format('DD MMMM YYYY')}
+                        Date: {selectedDate.format('DD MMM YYYY')} – {endDate.format('DD MMM YYYY')}
                       </span>
                     </div>
                   }
@@ -765,7 +787,7 @@ const Location = () => {
                               }}
                             >
                               <span style={{ fontSize: 12, color: '#64748b', fontWeight: 500 }}>
-                                Stoppages recorded on {selectedDate.format('DD MMM')}:
+                                Stoppages recorded from {selectedDate.format('DD MMM')} to {endDate.format('DD MMM YYYY')}:
                               </span>
                             </div>
 
@@ -1088,7 +1110,7 @@ const Location = () => {
                         children: (
                           <div>
                             <div style={{ fontSize: 12, color: '#64748b', marginBottom: 12 }}>
-                              Security audit events reported by the staff device on {selectedDate.format('DD MMM YYYY')}:
+                              Security audit events reported from {selectedDate.format('DD MMM YYYY')} to {endDate.format('DD MMM YYYY')}:
                             </div>
 
                             {recentLogs.length === 0 ? (
